@@ -432,7 +432,18 @@ static int vout_lend_vram(const unsigned char *vram, int vram_ofs,
       int w, int h)
 {
    int sstride = 2048;
+   /* TEMP: sd:/retroarch/nolend.txt turns the lend off */
+   static int nolend = -1;
 
+   if (nolend < 0) {
+      FILE *f = fopen("sd:/retroarch/nolend.txt", "r");
+      nolend = f != NULL;
+      if (f)
+         fclose(f);
+      SysPrintf("TEMP lend %s\n", nolend ? "off" : "on");
+   }
+   if (nolend)
+      return 0;
    if (pl_rearmed_cbs.thread_rendering
          || (in_enable_crosshair[0] + in_enable_crosshair[1]) > 0)
       return 0;
