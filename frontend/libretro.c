@@ -2565,10 +2565,13 @@ static void update_variables(bool in_flight)
 #if defined(HAVE_CDROM) || defined(USE_ASYNC_CDROM)
    var.value = NULL;
    var.key = "pcsx_rearmed_cd_readahead";
+#ifndef HW_WUP
+   /* Wii U: the read-ahead thread hangs the console (CTR) */
    if (environ_cb(RETRO_ENVIRONMENT_GET_VARIABLE, &var) && var.value)
    {
       cdra_set_buf_count(strtol(var.value, NULL, 10));
    }
+#endif
 #endif
 
    //
@@ -2877,14 +2880,15 @@ static void update_variables(bool in_flight)
 
    if (environ_cb(RETRO_ENVIRONMENT_GET_VARIABLE, &var) && var.value)
    {
+#ifdef HW_WUP
+      /* the GPU thread hangs the menu and some games */
+      pl_rearmed_cbs.thread_rendering = 0;
+#else
       if (strcmp(var.value, "enabled") == 0)
          pl_rearmed_cbs.thread_rendering = 1;
       else if (strcmp(var.value, "disabled") == 0)
          pl_rearmed_cbs.thread_rendering = 0;
       else
-#ifdef HW_WUP
-         pl_rearmed_cbs.thread_rendering = 0; // auto: off on Wii U (hangs NFS3)
-#else
          pl_rearmed_cbs.thread_rendering = -1; // auto
 #endif
    }

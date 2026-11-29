@@ -206,7 +206,11 @@ struct retro_core_option_v2_definition option_defs_us[] = {
 #endif
          { NULL, NULL},
       },
+#ifdef HW_WUP
+      "0",
+#else
       "12",
+#endif
    },
 #undef V
 #endif
@@ -889,7 +893,11 @@ struct retro_core_option_v2_definition option_defs_us[] = {
          { "enabled",  NULL },
          { NULL, NULL},
       },
+#ifdef HW_WUP
+      "enabled",
+#else
       "disabled",
+#endif
    },
 #endif /* GPU_UNAI */
    {
