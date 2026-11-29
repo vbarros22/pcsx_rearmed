@@ -6,7 +6,6 @@
  */
 
 #define _GNU_SOURCE 1 // strcasestr
-#include "wiiu/prof.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <stdarg.h>
@@ -432,18 +431,7 @@ static int vout_lend_vram(const unsigned char *vram, int vram_ofs,
       int w, int h)
 {
    int sstride = 2048;
-   /* TEMP: sd:/retroarch/nolend.txt turns the lend off */
-   static int nolend = -1;
 
-   if (nolend < 0) {
-      FILE *f = fopen("sd:/retroarch/nolend.txt", "r");
-      nolend = f != NULL;
-      if (f)
-         fclose(f);
-      SysPrintf("TEMP lend %s\n", nolend ? "off" : "on");
-   }
-   if (nolend)
-      return 0;
    if (pl_rearmed_cbs.thread_rendering
          || (in_enable_crosshair[0] + in_enable_crosshair[1]) > 0)
       return 0;
@@ -466,17 +454,7 @@ static int vout_lend_vram(const unsigned char *vram, int vram_ofs,
 }
 #endif
 
-static void vout_flip_(const void *vram_, int vram_ofs, int bgr24,
-      int x, int y, int w, int h, int dims_changed);
 static void vout_flip(const void *vram_, int vram_ofs, int bgr24,
-      int x, int y, int w, int h, int dims_changed)
-{
-   PROF_BEGIN(t);
-   vout_flip_(vram_, vram_ofs, bgr24, x, y, w, h, dims_changed);
-   PROF_END(6, t);
-}
-
-static void vout_flip_(const void *vram_, int vram_ofs, int bgr24,
       int x, int y, int w, int h, int dims_changed)
 {
    int bytes_pp = (current_fmt == RETRO_PIXEL_FORMAT_XRGB8888) ? 4 : 2;
@@ -928,10 +906,8 @@ void pl_gun_byte2(int port, unsigned char byte)
 /* sound calls */
 static void snd_feed(void *buf, int bytes)
 {
-   PROF_BEGIN(t);
    if (audio_batch_cb != NULL)
       audio_batch_cb(buf, bytes / 4);
-   PROF_END(2, t);
 }
 
 void out_register_libretro(struct out_driver *drv)
@@ -3578,116 +3554,8 @@ static void print_internal_fps(void)
 static bool get_bios_config_hle(void);
 static void prepare_bios(bool use_hle);
 
-#ifdef HW_WUP
-OSTime pcsxr_prof[8];
-
-static void prof_frame(OSTime start)
-{
-   static OSTime last_end, window;
-   static unsigned frames, sizes_changed;
-   static unsigned last_w, last_h;
-   OSTime now = OSGetSystemTime();
-   int i;
-
-   if (last_end)
-      pcsxr_prof[7] += start - last_end;
-   last_end = now;
-   if (vout_width != last_w || vout_height != last_h)
-      sizes_changed++;
-   last_w = vout_width;
-   last_h = vout_height;
-   if (!window)
-      window = now;
-   frames++;
-   if (now - window < (OSTime)OSSecondsToTicks(2))
-      return;
-   SysPrintf("prof %u fr %ux%u chg %u | us/fr exec %u gpu %u wmem %u spu %u flip %u video %u audio %u fe %u\n",
-      frames, vout_width, vout_height, sizes_changed,
-      (unsigned)(OSTicksToMicroseconds(pcsxr_prof[0]) / frames),
-      (unsigned)(OSTicksToMicroseconds(pcsxr_prof[3]) / frames),
-      (unsigned)(OSTicksToMicroseconds(pcsxr_prof[4]) / frames),
-      (unsigned)(OSTicksToMicroseconds(pcsxr_prof[5]) / frames),
-      (unsigned)(OSTicksToMicroseconds(pcsxr_prof[6]) / frames),
-      (unsigned)(OSTicksToMicroseconds(pcsxr_prof[1]) / frames),
-      (unsigned)(OSTicksToMicroseconds(pcsxr_prof[2]) / frames),
-      (unsigned)(OSTicksToMicroseconds(pcsxr_prof[7]) / frames));
-   for (i = 0; i < 8; i++)
-      pcsxr_prof[i] = 0;
-   frames = sizes_changed = 0;
-   window = now;
-}
-#endif
-
-#ifdef HW_WUP
-/* TEMP: report where the emulation thread is when frames stop */
-#include <coreinit/thread.h>
-static OSThread *wd_main;
-static volatile unsigned wd_frames;
-static OSThread wd_thread;
-static char wd_stack[16 * 1024] __attribute__((aligned(16)));
-
-static int wd_func(int argc, void *argv)
-{
-   unsigned last = 0, still = 0, samples = 0, beats = 0;
-   SysPrintf("TEMP watchdog up\n");
-   for (;;)
-   {
-      OSSleepTicks(OSMillisecondsToTicks(250));
-      if (++beats % 8 == 0)
-         SysPrintf("TEMP hb %u frame %u\n", beats / 8, wd_frames);
-      if (wd_frames != last)
-      {
-         last = wd_frames;
-         still = samples = 0;
-         continue;
-      }
-      if (++still < 12 || samples >= 12)
-         continue;
-      {
-         uint32_t pc, lr, ctr, sp, r3, r4, r30, r31;
-         int i, susp = 0;
-         OSSuspendThread(wd_main);
-         for (i = 0; i < 50 && !(susp = OSIsThreadSuspended(wd_main)); i++)
-            OSSleepTicks(OSMillisecondsToTicks(2));
-         pc  = wd_main->context.srr0;
-         lr  = wd_main->context.lr;
-         ctr = wd_main->context.ctr;
-         sp  = wd_main->context.gpr[1];
-         r3  = wd_main->context.gpr[3];
-         r4  = wd_main->context.gpr[4];
-         r30 = wd_main->context.gpr[30];
-         r31 = wd_main->context.gpr[31];
-         OSResumeThread(wd_main);
-         SysPrintf("TEMP hang %u frame %u susp %d pc %08x lr %08x ctr %08x sp %08x r3 %08x r4 %08x r30 %08x r31 %08x psxpc %08x cyc %08x\n",
-            samples, last, susp, (unsigned)pc, (unsigned)lr, (unsigned)ctr,
-            (unsigned)sp, (unsigned)r3, (unsigned)r4, (unsigned)r30,
-            (unsigned)r31, (unsigned)psxRegs.pc, (unsigned)psxRegs.cycle);
-         samples++;
-      }
-   }
-   return 0;
-}
-
-static void wd_start(void)
-{
-   wd_main = OSGetCurrentThread();
-   if (OSCreateThread(&wd_thread, wd_func, 0, NULL,
-         wd_stack + sizeof(wd_stack), sizeof(wd_stack), 16,
-         OS_THREAD_ATTRIB_AFFINITY_CPU0))
-      OSResumeThread(&wd_thread);
-   else
-      SysPrintf("TEMP watchdog create failed\n");
-}
-#endif
-
 void retro_run(void)
 {
-#ifdef HW_WUP
-   OSTime prof_start = OSGetSystemTime();
-   if (!wd_main)
-      wd_start();
-   wd_frames++;
-#endif
    //SysReset must be run while core is running,Not in menu (Locks up Retroarch)
    if (reset_pending)
    {
@@ -3748,11 +3616,7 @@ void retro_run(void)
       update_variables(true);
 
    psxRegs.stop = 0;
-   {
-      PROF_BEGIN(t);
-      psxCpu->Execute(&psxRegs);
-      PROF_END(0, t);
-   }
+   psxCpu->Execute(&psxRegs);
 
    if (pl_rearmed_cbs.fskip_dirty) {
       if (frameskip_counter >= frameskip_interval || !pl_rearmed_cbs.fskip_force)
@@ -3766,22 +3630,15 @@ void retro_run(void)
       pl_rearmed_cbs.fskip_dirty = 0;
    }
 
-   {
-      PROF_BEGIN(t);
 #ifdef HW_WUP
-      if (vout_lent && (vout_fb_dirty || !vout_can_dupe))
-         video_cb(vout_lend.data, vout_lend.width, vout_lend.height,
-             vout_lend.pitch);
-      else
+   if (vout_lent && (vout_fb_dirty || !vout_can_dupe))
+      video_cb(vout_lend.data, vout_lend.width, vout_lend.height,
+          vout_lend.pitch);
+   else
 #endif
-      video_cb((vout_fb_dirty || !vout_can_dupe) ? vout_buf_ptr : NULL,
-          vout_width, vout_height, vout_pitch_b);
-      PROF_END(1, t);
-   }
+   video_cb((vout_fb_dirty || !vout_can_dupe) ? vout_buf_ptr : NULL,
+       vout_width, vout_height, vout_pitch_b);
    vout_fb_dirty = 0;
-#ifdef HW_WUP
-   prof_frame(prof_start);
-#endif
 
 #ifdef HAVE_CDROM
    int inserted;
