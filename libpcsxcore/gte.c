@@ -812,12 +812,28 @@ static inline void gteSQR(psxCP2Regs *regs, int shift, int lm)
 	gteFLAG = getFinalFlag(flags);
 }
 
+#if __BYTE_ORDER__ == __ORDER_BIG_ENDIAN__
+/* As in gteMVMVA, the colour matrix can't be walked as an s16 array
+ * on big-endian hosts; gather it in order. */
+static inline force_inline const s16 *gteLR(psxCP2Regs *regs, s16 *mx)
+{
+	const PAIR *pm = &regs->CP2C.p[16];
+	int i;
+	for (i = 0; i < 9; i++)
+		mx[i] = (i & 1) ? pm[i >> 1].sw.h : pm[i >> 1].sw.l;
+	return mx;
+}
+#else
+#define gteLR(regs, mx) ((void)(mx), (const s16 *)&gteLR1)
+#endif
+
 static inline force_inline void runColor1(psxCP2Regs *regs, u32 *flags, int shift, int lm,
 	int is_ncc, int is_ncd, int v, int o, int writeback)
 {
 	s32 mac1, mac2, mac3;
 	s32 ir1, ir2, ir3;
 	s32 vx, vy, vz;
+	s16 lr[9];
 
 	vx = VX(v);
 	vy = VY(v);
@@ -828,7 +844,7 @@ static inline force_inline void runColor1(psxCP2Regs *regs, u32 *flags, int shif
 	ir1 = limB1(flags, mac1, lm);
 	ir2 = limB2(flags, mac2, lm);
 	ir3 = limB3(flags, mac3, lm);
-	*flags |= gteMAC123f(regs, ir1, ir2, ir3, &gteLR1, &gteRBK, shift);
+	*flags |= gteMAC123f(regs, ir1, ir2, ir3, gteLR(regs, lr), &gteRBK, shift);
 	mac1 = gteMAC1;
 	mac2 = gteMAC2;
 	mac3 = gteMAC3;
@@ -1090,8 +1106,9 @@ static inline void runColor3(psxCP2Regs *regs, int shift, int lm, int is_cdp)
 	s32 mac1, mac2, mac3;
 	s32 ir1, ir2, ir3;
 	u32 flags;
+	s16 lr[9];
 
-	flags = gteMAC123f(regs, gteIR1, gteIR2, gteIR3, &gteLR1, &gteRBK, shift);
+	flags = gteMAC123f(regs, gteIR1, gteIR2, gteIR3, gteLR(regs, lr), &gteRBK, shift);
 	ir1 = limB1(&flags, gteMAC1, lm);
 	ir2 = limB2(&flags, gteMAC2, lm);
 	ir3 = limB3(&flags, gteMAC3, lm);
