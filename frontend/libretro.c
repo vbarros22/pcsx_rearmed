@@ -2893,12 +2893,17 @@ static void update_variables(bool in_flight)
 
    if (environ_cb(RETRO_ENVIRONMENT_GET_VARIABLE, &var) && var.value)
    {
+#ifdef HW_WUP
+      /* the GPU thread hangs the menu and some games */
+      pl_rearmed_cbs.thread_rendering = 0;
+#else
       if (strcmp(var.value, "enabled") == 0)
          pl_rearmed_cbs.thread_rendering = 1;
       else if (strcmp(var.value, "disabled") == 0)
          pl_rearmed_cbs.thread_rendering = 0;
       else
          pl_rearmed_cbs.thread_rendering = -1; // auto
+#endif
    }
 #endif
 
