@@ -2981,6 +2981,10 @@ static void update_variables(bool in_flight)
    var.key = "pcsx_rearmed_gpu_unai_old_renderer";
    var.value = NULL;
 
+#ifdef HW_WUP
+   /* the old renderer reads VRAM as little-endian */
+   pl_rearmed_cbs.gpu_unai.old_renderer = 0;
+#else
    if (environ_cb(RETRO_ENVIRONMENT_GET_VARIABLE, &var) && var.value)
    {
       if (strcmp(var.value, "enabled") == 0)
@@ -2988,6 +2992,7 @@ static void update_variables(bool in_flight)
       else
          pl_rearmed_cbs.gpu_unai.old_renderer = 0;
    }
+#endif
 
    var.key = "pcsx_rearmed_gpu_unai_skipline";
    var.value = NULL;
