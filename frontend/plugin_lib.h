@@ -98,6 +98,7 @@ struct rearmed_cbs {
 	struct {
 		int old_renderer;
 		int ilace_force;
+		int prog_ilace;
 		int lighting;
 		int fast_lighting;
 		int blending;

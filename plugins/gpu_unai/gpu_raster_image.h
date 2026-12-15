@@ -189,9 +189,18 @@ void gpuClearImage(PtrUnion packet)
 		return;
 #endif
 		{
+			const int pi = ProgressiveInterlaceEnabled() ? gpu_unai.inn.ilace_mask + 1 : 0;
+			const int pif = gpu_unai.prog_ilace_flag ? pi : 0;
+			s32 y = y0;
 			y0 = (FRAME_WIDTH - w0)>>1;
 			w0>>=3;
 			do {
+				if (pi && (y & pi) == pif) {
+					pixel += w0 * 4 + y0;
+					y++;
+					continue;
+				}
+				y++;
 				x0=w0;
 				do {
 					pixel[0] = rgb;

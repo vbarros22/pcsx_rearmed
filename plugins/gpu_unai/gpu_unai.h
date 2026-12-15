@@ -366,6 +366,7 @@ struct gpu_unai_t {
 	s16 DitherLut16[4][4];  // shifted up by 4 and s16 to simplify lookup asm
 
 	bool prog_ilace_flag;   // Tracks successive frames for 'prog_ilace' option
+	u32 ilace_src, ilace_flips, ilace_src_frame;
 
 	u8 BLEND_MODE;
 	u8 TEXT_MODE;
@@ -414,7 +415,7 @@ static inline bool ForcedDitheringEnabled()
 
 static inline bool ProgressiveInterlaceEnabled()
 {
-#ifdef USE_GPULIB
+#if defined(USE_GPULIB) && !defined(HW_WUP)
 	// Using this old option greatly decreases quality of image. Disabled
 	//  for now when using new gpulib, since it also adds more work in loops.
 	return false;

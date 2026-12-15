@@ -229,6 +229,24 @@ static inline void textured_sprite(int &cpu_cycles_sum, int &cpu_cycles)
 
 extern const unsigned char cmd_lengths[256];
 
+// Each draw buffer must alternate lines on its own: with double buffering
+//  a buffer is drawn every 2nd flip, so the parity follows flips / 2.
+//  A game that never flips gets it from the frame count.
+static void update_ilace_flag(void)
+{
+  u32 frame = *gpu.state.frame_count;
+  u32 src = gpu.screen.src_x | (gpu.screen.src_y << 10);
+  if (src != gpu_unai.ilace_src) {
+    gpu_unai.ilace_src = src;
+    gpu_unai.ilace_src_frame = frame;
+    gpu_unai.ilace_flips++;
+  }
+  if (frame - gpu_unai.ilace_src_frame > 2)
+    gpu_unai.prog_ilace_flag = frame & 1;
+  else
+    gpu_unai.prog_ilace_flag = (gpu_unai.ilace_flips >> 1) & 1;
+}
+
 int renderer_do_cmd_list(u32 *list_, int list_len, uint32_t *ex_regs,
  int *cycles_sum_out, int *cycles_last, int *last_cmd)
 {
@@ -242,6 +260,9 @@ int renderer_do_cmd_list(u32 *list_, int list_len, uint32_t *ex_regs,
     return oldunai_do_cmd_list(list_, list_len, ex_regs,
              cycles_sum_out, cycles_last, last_cmd);
   }
+
+  if (ProgressiveInterlaceEnabled())
+    update_ilace_flag();
 
   for (; list < list_end; list += 1 + len)
   {
@@ -716,6 +737,9 @@ void renderer_set_config(const struct rearmed_cbs *cbs)
   gpu_unai.config.lighting      = cbs->gpu_unai.lighting;
   gpu_unai.config.fast_lighting = cbs->gpu_unai.fast_lighting;
   gpu_unai.config.blending      = cbs->gpu_unai.blending;
+#ifdef HW_WUP
+  gpu_unai.config.prog_ilace    = cbs->gpu_unai.prog_ilace;
+#endif
   gpu_unai.config.dithering     = cbs->dithering != 0;
   gpu_unai.config.force_dithering = cbs->dithering >> 1;
 

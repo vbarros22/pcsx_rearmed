@@ -867,6 +867,22 @@ struct retro_core_option_v2_definition option_defs_us[] = {
       },
       "disabled",
    },
+#ifdef HW_WUP
+   {
+      "pcsx_rearmed_gpu_unai_interlace",
+      "(GPU) Interlaced Rendering",
+      "Interlaced Rendering",
+      "Draws even lines one frame and odd lines the next, halving rendering time. Moving edges may comb. For heavy 3D games.",
+      NULL,
+      "gpu_unai",
+      {
+         { "disabled", NULL },
+         { "enabled",  NULL },
+         { NULL, NULL},
+      },
+      "disabled",
+   },
+#endif
    {
       "pcsx_rearmed_gpu_unai_lighting",
       "(GPU) Lighting Effects",

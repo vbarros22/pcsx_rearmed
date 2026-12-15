@@ -1084,6 +1084,7 @@ static bool update_option_visibility(void)
          char gpu_unai_option[][40] = {
             "pcsx_rearmed_gpu_unai_blending",
             "pcsx_rearmed_gpu_unai_skipline",
+            "pcsx_rearmed_gpu_unai_interlace",
             "pcsx_rearmed_gpu_unai_lighting",
             "pcsx_rearmed_gpu_unai_fast_lighting",
          };
@@ -3004,6 +3005,13 @@ static void update_variables(bool in_flight)
       else if (strcmp(var.value, "enabled") == 0)
          pl_rearmed_cbs.gpu_unai.ilace_force = 1;
    }
+
+   var.key = "pcsx_rearmed_gpu_unai_interlace";
+   var.value = NULL;
+   pl_rearmed_cbs.gpu_unai.prog_ilace = 0;
+
+   if (environ_cb(RETRO_ENVIRONMENT_GET_VARIABLE, &var) && var.value)
+      pl_rearmed_cbs.gpu_unai.prog_ilace = strcmp(var.value, "enabled") == 0;
 
    var.key = "pcsx_rearmed_gpu_unai_lighting";
    var.value = NULL;
