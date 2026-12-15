@@ -982,7 +982,7 @@ struct retro_core_option_v2_definition option_defs_us[] = {
       },
       "enabled",
    },
-#ifdef USE_ASYNC_SPU
+#if defined(USE_ASYNC_SPU) && !defined(HW_WUP)
    {
       "pcsx_rearmed_spu_thread",
       "Threaded SPU",
@@ -995,12 +995,7 @@ struct retro_core_option_v2_definition option_defs_us[] = {
          { "enabled",  NULL },
          { NULL, NULL },
       },
-#ifdef HW_WUP
-      /* Wii U: mixing on core 0 frees the emulation core */
-      "enabled",
-#else
       "disabled",
-#endif
    },
 #endif
    {

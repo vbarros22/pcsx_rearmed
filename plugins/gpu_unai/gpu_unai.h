@@ -424,7 +424,9 @@ static inline bool ProgressiveInterlaceEnabled()
 	//  for now when using new gpulib, since it also adds more work in loops.
 	return false;
 #else
-	return gpu_unai.config.prog_ilace && !gpu_unai.ilace_off;
+	// 480i already draws one field per frame
+	return gpu_unai.config.prog_ilace && !gpu_unai.ilace_off &&
+	       !gpu_unai.inn.ilace_mask;
 #endif
 }
 
