@@ -366,7 +366,8 @@ struct gpu_unai_t {
 	s16 DitherLut16[4][4];  // shifted up by 4 and s16 to simplify lookup asm
 
 	bool prog_ilace_flag;   // Tracks successive frames for 'prog_ilace' option
-	u32 ilace_src, ilace_flips, ilace_src_frame;
+	struct { u32 key, frame; bool flag; } ilace_area[4];
+	u8 ilace_next;
 
 	u8 BLEND_MODE;
 	u8 TEXT_MODE;

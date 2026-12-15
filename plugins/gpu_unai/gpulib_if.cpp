@@ -229,22 +229,27 @@ static inline void textured_sprite(int &cpu_cycles_sum, int &cpu_cycles)
 
 extern const unsigned char cmd_lengths[256];
 
-// Each draw buffer must alternate lines on its own: with double buffering
-//  a buffer is drawn every 2nd flip, so the parity follows flips / 2.
-//  A game that never flips gets it from the frame count.
+// Parity flips per draw area each frame it is drawn in, so double
+//  buffers drawn every 2nd frame still alternate their lines.
 static void update_ilace_flag(void)
 {
   u32 frame = *gpu.state.frame_count;
-  u32 src = gpu.screen.src_x | (gpu.screen.src_y << 10);
-  if (src != gpu_unai.ilace_src) {
-    gpu_unai.ilace_src = src;
-    gpu_unai.ilace_src_frame = frame;
-    gpu_unai.ilace_flips++;
+  u32 key = gpu_unai.DrawingArea[0] | (gpu_unai.DrawingArea[1] << 10);
+  int i;
+
+  for (i = 0; i < 4; i++)
+    if (gpu_unai.ilace_area[i].key == key)
+      break;
+  if (i == 4) {
+    i = gpu_unai.ilace_next++ & 3;
+    gpu_unai.ilace_area[i].key = key;
+    gpu_unai.ilace_area[i].frame = frame - 1;
   }
-  if (frame - gpu_unai.ilace_src_frame > 2)
-    gpu_unai.prog_ilace_flag = frame & 1;
-  else
-    gpu_unai.prog_ilace_flag = (gpu_unai.ilace_flips >> 1) & 1;
+  if (gpu_unai.ilace_area[i].frame != frame) {
+    gpu_unai.ilace_area[i].flag = !gpu_unai.ilace_area[i].flag;
+    gpu_unai.ilace_area[i].frame = frame;
+  }
+  gpu_unai.prog_ilace_flag = gpu_unai.ilace_area[i].flag;
 }
 
 int renderer_do_cmd_list(u32 *list_, int list_len, uint32_t *ex_regs,
@@ -682,6 +687,8 @@ int renderer_do_cmd_list(u32 *list_, int list_len, uint32_t *ex_regs,
         u32 cmd_word = le32_to_u32(gpu_unai.PacketBuffer.U4[0]);
         ex_regs[(cmd_word >> 24) & 7] = cmd_word;
         gpuGP0Cmd_0xEx(gpu_unai, cmd_word);
+        if (ProgressiveInterlaceEnabled() && (cmd_word >> 25) == (0xE4 >> 1))
+          update_ilace_flag();
       } break;
     }
   }
