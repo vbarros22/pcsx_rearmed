@@ -229,8 +229,11 @@ static inline void textured_sprite(int &cpu_cycles_sum, int &cpu_cycles)
 
 extern const unsigned char cmd_lengths[256];
 
+#ifdef HW_WUP
 // Parity flips per draw area each frame it is drawn in, so double
-//  buffers drawn every 2nd frame still alternate their lines.
+//  buffers drawn every 2nd frame still alternate their lines. An area
+//  that gets CPU uploads (menus, 2D screens) is drawn in full, else the
+//  upload wipes the lines skipped and text flickers.
 static void update_ilace_flag(void)
 {
   u32 frame = *gpu.state.frame_count;
@@ -244,13 +247,32 @@ static void update_ilace_flag(void)
     i = gpu_unai.ilace_next++ & 3;
     gpu_unai.ilace_area[i].key = key;
     gpu_unai.ilace_area[i].frame = frame - 1;
+    gpu_unai.ilace_area[i].upload = frame - 100;
   }
+  gpu_unai.ilace_area[i].x0 = gpu_unai.DrawingArea[0];
+  gpu_unai.ilace_area[i].y0 = gpu_unai.DrawingArea[1];
+  gpu_unai.ilace_area[i].x1 = gpu_unai.DrawingArea[2];
+  gpu_unai.ilace_area[i].y1 = gpu_unai.DrawingArea[3];
   if (gpu_unai.ilace_area[i].frame != frame) {
     gpu_unai.ilace_area[i].flag = !gpu_unai.ilace_area[i].flag;
     gpu_unai.ilace_area[i].frame = frame;
   }
   gpu_unai.prog_ilace_flag = gpu_unai.ilace_area[i].flag;
+  gpu_unai.ilace_off = frame - gpu_unai.ilace_area[i].upload < 30;
 }
+
+static void note_ilace_upload(int x, int y, int w, int h)
+{
+  u32 frame = *gpu.state.frame_count;
+  int i;
+
+  for (i = 0; i < 4; i++) {
+    if (x < gpu_unai.ilace_area[i].x1 && x + w > gpu_unai.ilace_area[i].x0 &&
+        y < gpu_unai.ilace_area[i].y1 && y + h > gpu_unai.ilace_area[i].y0)
+      gpu_unai.ilace_area[i].upload = frame;
+  }
+}
+#endif
 
 int renderer_do_cmd_list(u32 *list_, int list_len, uint32_t *ex_regs,
  int *cycles_sum_out, int *cycles_last, int *last_cmd)
@@ -266,8 +288,10 @@ int renderer_do_cmd_list(u32 *list_, int list_len, uint32_t *ex_regs,
              cycles_sum_out, cycles_last, last_cmd);
   }
 
-  if (ProgressiveInterlaceEnabled())
+#ifdef HW_WUP
+  if (gpu_unai.config.prog_ilace)
     update_ilace_flag();
+#endif
 
   for (; list < list_end; list += 1 + len)
   {
@@ -687,8 +711,10 @@ int renderer_do_cmd_list(u32 *list_, int list_len, uint32_t *ex_regs,
         u32 cmd_word = le32_to_u32(gpu_unai.PacketBuffer.U4[0]);
         ex_regs[(cmd_word >> 24) & 7] = cmd_word;
         gpuGP0Cmd_0xEx(gpu_unai, cmd_word);
-        if (ProgressiveInterlaceEnabled() && (cmd_word >> 25) == (0xE4 >> 1))
+#ifdef HW_WUP
+        if (gpu_unai.config.prog_ilace && (cmd_word >> 25) == (0xE4 >> 1))
           update_ilace_flag();
+#endif
       } break;
     }
   }
@@ -723,6 +749,10 @@ void renderer_sync_ecmds(u32 *ecmds_)
 
 void renderer_update_caches(int x, int y, int w, int h, int state_changed)
 {
+#ifdef HW_WUP
+  if (gpu_unai.config.prog_ilace && w * h < 1024 * 512)
+    note_ilace_upload(x, y, w, h);
+#endif
 }
 
 void renderer_flush_queues(void)

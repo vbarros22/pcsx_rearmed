@@ -366,8 +366,9 @@ struct gpu_unai_t {
 	s16 DitherLut16[4][4];  // shifted up by 4 and s16 to simplify lookup asm
 
 	bool prog_ilace_flag;   // Tracks successive frames for 'prog_ilace' option
-	struct { u32 key, frame; bool flag; } ilace_area[4];
+	struct { u32 key, frame, upload; s16 x0, y0, x1, y1; bool flag; } ilace_area[4];
 	u8 ilace_next;
+	bool ilace_off;         // Area got CPU uploads: draw all lines
 
 	u8 BLEND_MODE;
 	u8 TEXT_MODE;
@@ -421,7 +422,7 @@ static inline bool ProgressiveInterlaceEnabled()
 	//  for now when using new gpulib, since it also adds more work in loops.
 	return false;
 #else
-	return gpu_unai.config.prog_ilace;
+	return gpu_unai.config.prog_ilace && !gpu_unai.ilace_off;
 #endif
 }
 
