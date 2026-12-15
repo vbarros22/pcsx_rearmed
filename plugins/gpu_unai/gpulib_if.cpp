@@ -230,16 +230,24 @@ static inline void textured_sprite(int &cpu_cycles_sum, int &cpu_cycles)
 extern const unsigned char cmd_lengths[256];
 
 #ifdef HW_WUP
-// Parity flips per draw area each frame it is drawn in, so double
-//  buffers drawn every 2nd frame still alternate their lines. An area
-//  that gets CPU uploads (menus, 2D screens) is drawn in full, else the
-//  upload wipes the lines skipped and text flickers.
+// Parity flips once per image drawn in an area: for a back buffer when
+//  the display has flipped since it was last drawn (images can span
+//  vblanks at 30 fps), for the shown buffer every frame. An area that gets
+//  CPU uploads (menus, 2D screens) is drawn in full, else the upload wipes
+//  the lines skipped and text flickers.
 static void update_ilace_flag(void)
 {
   u32 frame = *gpu.state.frame_count;
   u32 key = gpu_unai.DrawingArea[0] | (gpu_unai.DrawingArea[1] << 10);
+  u32 src = gpu.screen.src_x | (gpu.screen.src_y << 10);
+  int sx = gpu.screen.src_x, sy = gpu.screen.src_y;
+  bool shown, next;
   int i;
 
+  if (src != gpu_unai.ilace_src) {
+    gpu_unai.ilace_src = src;
+    gpu_unai.ilace_flips++;
+  }
   for (i = 0; i < 4; i++)
     if (gpu_unai.ilace_area[i].key == key)
       break;
@@ -247,16 +255,23 @@ static void update_ilace_flag(void)
     i = gpu_unai.ilace_next++ & 3;
     gpu_unai.ilace_area[i].key = key;
     gpu_unai.ilace_area[i].frame = frame - 1;
+    gpu_unai.ilace_area[i].flips = gpu_unai.ilace_flips - 1;
     gpu_unai.ilace_area[i].upload = frame - 100;
   }
   gpu_unai.ilace_area[i].x0 = gpu_unai.DrawingArea[0];
   gpu_unai.ilace_area[i].y0 = gpu_unai.DrawingArea[1];
   gpu_unai.ilace_area[i].x1 = gpu_unai.DrawingArea[2];
   gpu_unai.ilace_area[i].y1 = gpu_unai.DrawingArea[3];
-  if (gpu_unai.ilace_area[i].frame != frame) {
+  shown = sx >= gpu_unai.DrawingArea[0] && sx < gpu_unai.DrawingArea[2] &&
+          sy >= gpu_unai.DrawingArea[1] && sy < gpu_unai.DrawingArea[3];
+  if (shown)
+    next = gpu_unai.ilace_area[i].frame != frame;
+  else
+    next = gpu_unai.ilace_area[i].flips != gpu_unai.ilace_flips;
+  if (next)
     gpu_unai.ilace_area[i].flag = !gpu_unai.ilace_area[i].flag;
-    gpu_unai.ilace_area[i].frame = frame;
-  }
+  gpu_unai.ilace_area[i].frame = frame;
+  gpu_unai.ilace_area[i].flips = gpu_unai.ilace_flips;
   gpu_unai.prog_ilace_flag = gpu_unai.ilace_area[i].flag;
   gpu_unai.ilace_off = frame - gpu_unai.ilace_area[i].upload < 30;
 }
