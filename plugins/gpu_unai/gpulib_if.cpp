@@ -278,10 +278,10 @@ static void update_ilace_flag(void)
   }
   i = ilace_find_buf(gpu_unai.DrawingArea[0], gpu_unai.DrawingArea[1]);
   if (i < 4 && gpu_unai.ilace_buf[i].x == sx && gpu_unai.ilace_buf[i].y == sy) {
-    // 480i games may shift the image a line every field: flip every 2nd
-    //  frame so both lines of each image row get drawn
+    // 480i: draw the field the game is drawing for, like real hardware
+    //  (skip the lines of field frame & 1), as games shape each field
     if (gpu.status & PSX_GPU_STATUS_INTERLACE)
-      next = gpu_unai.ilace_buf[i].flag != ((frame >> 1) & 1);
+      next = gpu_unai.ilace_buf[i].flag != (frame & 1);
     else
       next = gpu_unai.ilace_buf[i].frame != frame;
   }
