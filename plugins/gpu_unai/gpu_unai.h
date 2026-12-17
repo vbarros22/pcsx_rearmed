@@ -368,7 +368,7 @@ struct gpu_unai_t {
 	bool prog_ilace_flag;   // Tracks successive frames for 'prog_ilace' option
 	// Interlace state per frame buffer; [4] holds off-screen drawing
 	struct { u32 frame, upload, flips; s16 x, y; bool flag; } ilace_buf[5];
-	u32 ilace_src, ilace_flips;
+	u32 ilace_src, ilace_flips, ilace_flip_frame;
 	u8 ilace_next;
 	bool ilace_off;         // Area got CPU uploads: draw all lines
 

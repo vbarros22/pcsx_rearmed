@@ -260,12 +260,13 @@ static void update_ilace_flag(void)
   u32 frame = *gpu.state.frame_count;
   int sx = gpu.screen.src_x, sy = gpu.screen.src_y;
   u32 src = sx | (sy << 10);
-  bool next;
+  bool next, shown;
   int i;
 
   if (src != gpu_unai.ilace_src) {
     gpu_unai.ilace_src = src;
     gpu_unai.ilace_flips++;
+    gpu_unai.ilace_flip_frame = frame;
     for (i = 0; i < 4; i++)
       if (gpu_unai.ilace_buf[i].x == sx && gpu_unai.ilace_buf[i].y == sy)
         break;
@@ -277,16 +278,24 @@ static void update_ilace_flag(void)
     }
   }
   i = ilace_find_buf(gpu_unai.DrawingArea[0], gpu_unai.DrawingArea[1]);
-  if (i < 4 && gpu_unai.ilace_buf[i].x == sx && gpu_unai.ilace_buf[i].y == sy) {
-    // 480i: draw the field the game is drawing for, like real hardware
-    //  (skip the lines of field frame & 1), as games shape each field
-    if (gpu.status & PSX_GPU_STATUS_INTERLACE)
+  shown = i < 4 && gpu_unai.ilace_buf[i].x == sx && gpu_unai.ilace_buf[i].y == sy;
+  if (frame - gpu_unai.ilace_flip_frame <= 8) {
+    // page flipping: a back buffer gets a new image after each flip;
+    //  the shown buffer is only touched in passing, leave it alone
+    next = !shown && gpu_unai.ilace_buf[i].flips != gpu_unai.ilace_flips;
+  }
+  else if (gpu_unai.ilace_buf[i].frame != frame) {
+    // one buffer: a new image each frame it is drawn in. When it is drawn
+    //  every frame in 480i, follow the hardware field, as games shape
+    //  each field for it
+    if ((gpu.status & PSX_GPU_STATUS_INTERLACE) &&
+        frame - gpu_unai.ilace_buf[i].frame == 1)
       next = gpu_unai.ilace_buf[i].flag != (frame & 1);
     else
-      next = gpu_unai.ilace_buf[i].frame != frame;
+      next = true;
   }
   else
-    next = gpu_unai.ilace_buf[i].flips != gpu_unai.ilace_flips;
+    next = false;
   if (next)
     gpu_unai.ilace_buf[i].flag = !gpu_unai.ilace_buf[i].flag;
   gpu_unai.ilace_buf[i].frame = frame;
