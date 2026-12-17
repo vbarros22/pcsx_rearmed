@@ -277,8 +277,14 @@ static void update_ilace_flag(void)
     }
   }
   i = ilace_find_buf(gpu_unai.DrawingArea[0], gpu_unai.DrawingArea[1]);
-  if (i < 4 && gpu_unai.ilace_buf[i].x == sx && gpu_unai.ilace_buf[i].y == sy)
-    next = gpu_unai.ilace_buf[i].frame != frame;
+  if (i < 4 && gpu_unai.ilace_buf[i].x == sx && gpu_unai.ilace_buf[i].y == sy) {
+    // 480i games may shift the image a line every field: flip every 2nd
+    //  frame so both lines of each image row get drawn
+    if (gpu.status & PSX_GPU_STATUS_INTERLACE)
+      next = gpu_unai.ilace_buf[i].flag != ((frame >> 1) & 1);
+    else
+      next = gpu_unai.ilace_buf[i].frame != frame;
+  }
   else
     next = gpu_unai.ilace_buf[i].flips != gpu_unai.ilace_flips;
   if (next)
