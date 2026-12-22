@@ -8,6 +8,7 @@
 #include <stdint.h>
 #include <malloc.h>
 #include <stdbool.h>
+#include <string.h>
 
 #include "../memmap.h"
 #include "../psxhw.h"
@@ -44,6 +45,23 @@ static void* psx_mem;
 static void* psx_parallel;
 static void* psx_scratch;
 static void* psx_bios;
+/* Memory right after the 4 RAM mirrors: games sometimes access a little
+ * past the top of RAM (a stack at the 8 MB mark) and lightrec's direct
+ * accesses would hit unmapped memory (DSI). Hardware returns junk there.
+ * From WiiUStation (cassiojsl). */
+#define PSX_GUARD_VA   0x800000
+#define PSX_GUARD_SIZE 0x100000
+static void* psx_guard_mem;
+static void* psx_guard_va;
+
+static void free_guard(void) {
+	if (!psx_guard_mem)
+		return;
+	wiiu_unmap(psx_guard_va, PSX_GUARD_SIZE);
+	free(psx_guard_mem);
+	psx_guard_mem = NULL;
+	psx_guard_va = NULL;
+}
 
 /* coreinit exports (wut's coreinit/codegen.h and thread.h; the
  * frontend/wiiu headers this core builds against don't carry them) */
@@ -119,6 +137,17 @@ int lightrec_init_mmap(void) {
 	}
 	psxRegs.ptrs.psxM = (void*)avail_va;
 
+	psx_guard_mem = memalign(OS_PAGE_SIZE, PSX_GUARD_SIZE);
+	if (psx_guard_mem) {
+		memset(psx_guard_mem, 0xff, PSX_GUARD_SIZE);
+		psx_guard_va = wiiu_mmap(avail_va + PSX_GUARD_VA, PSX_GUARD_SIZE, psx_guard_mem);
+		if (psx_guard_va == MAP_FAILED) {
+			free(psx_guard_mem);
+			psx_guard_mem = NULL;
+			psx_guard_va = NULL;
+		}
+	}
+
 	psxRegs.ptrs.psxP = wiiu_mmap(avail_va + 0x1f000000, 0x10000, psx_parallel);
 	psxRegs.ptrs.psxH = wiiu_mmap(avail_va + 0x1f800000, 0x10000, psx_scratch);
 	psxRegs.ptrs.psxR = wiiu_mmap(avail_va + 0x1fc00000, 0x80000, psx_bios);
@@ -131,6 +160,7 @@ int lightrec_init_mmap(void) {
 		wiiu_unmap(psxRegs.ptrs.psxP, 0x10000);
 		wiiu_unmap(psxRegs.ptrs.psxH, 0x10000);
 		wiiu_unmap(psxRegs.ptrs.psxR, 0x80000);
+		free_guard();
 		goto cleanup_allocations;
 	}
 
@@ -174,6 +204,7 @@ cleanup_allocations:
 }
 
 void lightrec_free_mmap(void) {
+	free_guard();
 	if (!codegen_area && code_buffer && mapped_free) {
 		mapped_free(code_buffer);
 		code_buffer = NULL;
