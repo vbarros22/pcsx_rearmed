@@ -579,7 +579,7 @@ static noinline void do_decode_bufs(unsigned short *mem, int which,
  while (count-- > 0)
   {
    cursor &= 0x1ff;
-   dst[cursor] = *src++;
+   dst[cursor] = HTOLE16((unsigned short)*src++);
    cursor++;
   }
 
