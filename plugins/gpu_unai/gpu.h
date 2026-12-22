@@ -44,9 +44,6 @@ struct gpu_unai_config_t {
 	uint8_t dithering:1;
 	uint8_t force_dithering:1;
 	uint8_t old_renderer:1;
-#if defined(USE_GPULIB) && defined(HW_WUP)
-	uint8_t prog_ilace:1;     // Alternate even/odd lines each frame
-#endif
 
 	//senquack Only PCSX Rearmed's version of gpu_unai had this, and I
 	// don't think it's necessary. It would require adding 'AH' flag to

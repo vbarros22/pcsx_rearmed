@@ -440,7 +440,10 @@ static int vout_lend_vram(const unsigned char *vram, int vram_ofs,
       h /= 2;
    }
    h = min(h, vout_height);
-   w = min(w, vout_width);
+   /* Hi-Res Downscaling: the copy path drops columns to fit vout_width;
+    * lend all of them instead, the GPU scales for free */
+   if (!pl_rearmed_cbs.scale_hires)
+      w = min(w, vout_width);
    if (w <= 0 || h <= 0
          || (vram_ofs & 2047) + w * 2 > 2048
          || vram_ofs + (h - 1) * sstride + w * 2 > 0x100000)
@@ -1084,7 +1087,6 @@ static bool update_option_visibility(void)
          char gpu_unai_option[][40] = {
             "pcsx_rearmed_gpu_unai_blending",
             "pcsx_rearmed_gpu_unai_skipline",
-            "pcsx_rearmed_gpu_unai_interlace",
             "pcsx_rearmed_gpu_unai_lighting",
             "pcsx_rearmed_gpu_unai_fast_lighting",
          };
@@ -3006,13 +3008,6 @@ static void update_variables(bool in_flight)
       else if (strcmp(var.value, "enabled") == 0)
          pl_rearmed_cbs.gpu_unai.ilace_force = 1;
    }
-
-   var.key = "pcsx_rearmed_gpu_unai_interlace";
-   var.value = NULL;
-   pl_rearmed_cbs.gpu_unai.prog_ilace = 0;
-
-   if (environ_cb(RETRO_ENVIRONMENT_GET_VARIABLE, &var) && var.value)
-      pl_rearmed_cbs.gpu_unai.prog_ilace = strcmp(var.value, "enabled") == 0;
 
    var.key = "pcsx_rearmed_gpu_unai_lighting";
    var.value = NULL;

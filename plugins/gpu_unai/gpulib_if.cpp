@@ -64,11 +64,6 @@ int renderer_init(void)
 {
   memset((void*)&gpu_unai, 0, sizeof(gpu_unai));
   gpu_unai.vram = (le16_t *)gpu.vram;
-#ifdef HW_WUP
-  for (int i = 0; i < 4; i++)
-    gpu_unai.ilace_buf[i].x = -1;
-  gpu_unai.ilace_src = ~0u;
-#endif
 
   // Original standalone gpu_unai initialized TextureWindow[]. I added the
   //  same behavior here, since it seems unsafe to leave [2],[3] unset when
@@ -234,105 +229,6 @@ static inline void textured_sprite(int &cpu_cycles_sum, int &cpu_cycles)
 
 extern const unsigned char cmd_lengths[256];
 
-#ifdef HW_WUP
-// Parity flips once per image in each frame buffer. Buffers are found
-//  from the display addresses the game shows, so any number of drawing
-//  areas inside one buffer share its parity. A back buffer flips when the
-//  display has flipped since it was last drawn (images can span vblanks
-//  at 30 fps); the buffer on screen flips every frame. A buffer that gets
-//  CPU uploads (menus, 2D screens) is drawn in full, else the upload wipes
-//  the lines skipped and text flickers.
-static int ilace_find_buf(int x, int y)
-{
-  int w = gpu.screen.hres, h = gpu.screen.vres;
-  int i;
-
-  for (i = 0; i < 4; i++) {
-    int bx = gpu_unai.ilace_buf[i].x, by = gpu_unai.ilace_buf[i].y;
-    if (bx >= 0 && x >= bx && x < bx + w && y >= by && y < by + h)
-      return i;
-  }
-  return 4;
-}
-
-static void update_ilace_flag(void)
-{
-  u32 frame = *gpu.state.frame_count;
-  int sx = gpu.screen.src_x, sy = gpu.screen.src_y;
-  u32 src = sx | (sy << 10);
-  bool next, shown;
-  int i;
-
-  if (src != gpu_unai.ilace_src) {
-    gpu_unai.ilace_src = src;
-    gpu_unai.ilace_flips++;
-    gpu_unai.ilace_flip_frame = frame;
-    for (i = 0; i < 4; i++)
-      if (gpu_unai.ilace_buf[i].x == sx && gpu_unai.ilace_buf[i].y == sy)
-        break;
-    if (i == 4) {
-      i = gpu_unai.ilace_next++ & 3;
-      gpu_unai.ilace_buf[i].x = sx;
-      gpu_unai.ilace_buf[i].y = sy;
-      gpu_unai.ilace_buf[i].upload = frame - 100;
-    }
-  }
-  i = ilace_find_buf(gpu_unai.DrawingArea[0], gpu_unai.DrawingArea[1]);
-  shown = i < 4 && gpu_unai.ilace_buf[i].x == sx && gpu_unai.ilace_buf[i].y == sy;
-  if (frame - gpu_unai.ilace_flip_frame <= 8) {
-    // page flipping: a back buffer gets a new image after each flip;
-    //  the shown buffer is only touched in passing, leave it alone
-    next = !shown && gpu_unai.ilace_buf[i].flips != gpu_unai.ilace_flips;
-  }
-  else if (gpu_unai.ilace_buf[i].frame != frame) {
-    // one buffer: a new image each frame it is drawn in. When it is drawn
-    //  every frame in 480i, follow the hardware field, as games shape
-    //  each field for it
-    if ((gpu.status & PSX_GPU_STATUS_INTERLACE) &&
-        frame - gpu_unai.ilace_buf[i].frame == 1)
-      next = gpu_unai.ilace_buf[i].flag != (frame & 1);
-    else
-      next = true;
-  }
-  else
-    next = false;
-  if (next)
-    gpu_unai.ilace_buf[i].flag = !gpu_unai.ilace_buf[i].flag;
-  gpu_unai.ilace_buf[i].frame = frame;
-  gpu_unai.ilace_buf[i].flips = gpu_unai.ilace_flips;
-  gpu_unai.prog_ilace_flag = gpu_unai.ilace_buf[i].flag;
-  gpu_unai.ilace_off = i < 4 && frame - gpu_unai.ilace_buf[i].upload < 30;
-  { /* TEMP */
-    static u32 last;
-    if (frame - last >= 300) {
-      last = frame;
-      SysPrintf("[ILACE] f %u flips %u src %d,%d res %dx%d area %d,%d-%d,%d buf %d"
-        " | %d,%d %d | %d,%d %d | %d,%d %d | %d,%d %d | off %d\n",
-        frame, gpu_unai.ilace_flips, sx, sy, gpu.screen.hres, gpu.screen.vres,
-        gpu_unai.DrawingArea[0], gpu_unai.DrawingArea[1],
-        gpu_unai.DrawingArea[2], gpu_unai.DrawingArea[3], i,
-        gpu_unai.ilace_buf[0].x, gpu_unai.ilace_buf[0].y, gpu_unai.ilace_buf[0].flag,
-        gpu_unai.ilace_buf[1].x, gpu_unai.ilace_buf[1].y, gpu_unai.ilace_buf[1].flag,
-        gpu_unai.ilace_buf[2].x, gpu_unai.ilace_buf[2].y, gpu_unai.ilace_buf[2].flag,
-        gpu_unai.ilace_buf[3].x, gpu_unai.ilace_buf[3].y, gpu_unai.ilace_buf[3].flag,
-        gpu_unai.ilace_off);
-    }
-  }
-}
-
-static void note_ilace_upload(int x, int y, int w, int h)
-{
-  int bw = gpu.screen.hres, bh = gpu.screen.vres;
-  int i;
-
-  for (i = 0; i < 4; i++) {
-    int bx = gpu_unai.ilace_buf[i].x, by = gpu_unai.ilace_buf[i].y;
-    if (bx >= 0 && x < bx + bw && x + w > bx && y < by + bh && y + h > by)
-      gpu_unai.ilace_buf[i].upload = *gpu.state.frame_count;
-  }
-}
-#endif
-
 int renderer_do_cmd_list(u32 *list_, int list_len, uint32_t *ex_regs,
  int *cycles_sum_out, int *cycles_last, int *last_cmd)
 {
@@ -346,11 +242,6 @@ int renderer_do_cmd_list(u32 *list_, int list_len, uint32_t *ex_regs,
     return oldunai_do_cmd_list(list_, list_len, ex_regs,
              cycles_sum_out, cycles_last, last_cmd);
   }
-
-#ifdef HW_WUP
-  if (gpu_unai.config.prog_ilace)
-    update_ilace_flag();
-#endif
 
   for (; list < list_end; list += 1 + len)
   {
@@ -770,10 +661,6 @@ int renderer_do_cmd_list(u32 *list_, int list_len, uint32_t *ex_regs,
         u32 cmd_word = le32_to_u32(gpu_unai.PacketBuffer.U4[0]);
         ex_regs[(cmd_word >> 24) & 7] = cmd_word;
         gpuGP0Cmd_0xEx(gpu_unai, cmd_word);
-#ifdef HW_WUP
-        if (gpu_unai.config.prog_ilace && (cmd_word >> 25) == (0xE4 >> 1))
-          update_ilace_flag();
-#endif
       } break;
     }
   }
@@ -808,10 +695,6 @@ void renderer_sync_ecmds(u32 *ecmds_)
 
 void renderer_update_caches(int x, int y, int w, int h, int state_changed)
 {
-#ifdef HW_WUP
-  if (gpu_unai.config.prog_ilace && w * h < 1024 * 512)
-    note_ilace_upload(x, y, w, h);
-#endif
 }
 
 void renderer_flush_queues(void)
@@ -833,9 +716,6 @@ void renderer_set_config(const struct rearmed_cbs *cbs)
   gpu_unai.config.lighting      = cbs->gpu_unai.lighting;
   gpu_unai.config.fast_lighting = cbs->gpu_unai.fast_lighting;
   gpu_unai.config.blending      = cbs->gpu_unai.blending;
-#ifdef HW_WUP
-  gpu_unai.config.prog_ilace    = cbs->gpu_unai.prog_ilace;
-#endif
   gpu_unai.config.dithering     = cbs->dithering != 0;
   gpu_unai.config.force_dithering = cbs->dithering >> 1;
 

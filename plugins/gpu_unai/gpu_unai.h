@@ -366,11 +366,6 @@ struct gpu_unai_t {
 	s16 DitherLut16[4][4];  // shifted up by 4 and s16 to simplify lookup asm
 
 	bool prog_ilace_flag;   // Tracks successive frames for 'prog_ilace' option
-	// Interlace state per frame buffer; [4] holds off-screen drawing
-	struct { u32 frame, upload, flips; s16 x, y; bool flag; } ilace_buf[5];
-	u32 ilace_src, ilace_flips, ilace_flip_frame;
-	u8 ilace_next;
-	bool ilace_off;         // Area got CPU uploads: draw all lines
 
 	u8 BLEND_MODE;
 	u8 TEXT_MODE;
@@ -419,14 +414,12 @@ static inline bool ForcedDitheringEnabled()
 
 static inline bool ProgressiveInterlaceEnabled()
 {
-#if defined(USE_GPULIB) && !defined(HW_WUP)
+#ifdef USE_GPULIB
 	// Using this old option greatly decreases quality of image. Disabled
 	//  for now when using new gpulib, since it also adds more work in loops.
 	return false;
 #else
-	// 480i already draws one field per frame
-	return gpu_unai.config.prog_ilace && !gpu_unai.ilace_off &&
-	       !gpu_unai.inn.ilace_mask;
+	return gpu_unai.config.prog_ilace;
 #endif
 }
 
