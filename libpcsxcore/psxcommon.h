@@ -149,6 +149,7 @@ typedef struct {
 		boolean alt_flip;
 		boolean drc_no_thread;
 		boolean needs_interlace;
+		boolean spu_decode_le;
 	} hacks;
 } PcsxConfig;
 

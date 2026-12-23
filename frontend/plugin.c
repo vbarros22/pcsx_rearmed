@@ -22,6 +22,7 @@
 
 /* SPU */
 #include "../plugins/dfsound/spu.h"
+#include "../plugins/dfsound/spu_config.h"
 
 /* PAD */
 void PAD1_readPort(PadDataS *pad, int *is_multitap) {
@@ -172,6 +173,7 @@ void plugin_call_rearmed_cbs(void)
 	pl_rearmed_cbs.gpu_hacks = 0;
 	if (Config.hacks.needs_interlace)
 		pl_rearmed_cbs.gpu_hacks |= GPU_HACK_NEEDS_INTERLACE;
+	spu_config.iDecodeLE = Config.hacks.spu_decode_le;
 
 	rearmed_set_cbs = SysLoadSym(hGPUDriver, "GPUrearmedCallbacks");
 	if (rearmed_set_cbs != NULL)

@@ -11,6 +11,7 @@ typedef struct
  int        iUseInterpolation;
  int        iTempo;
  int        iUseThread;
+ int        iDecodeLE;   // store voice 1/3 decode buffers little-endian
 
 #ifdef C64X_DSP
  // status

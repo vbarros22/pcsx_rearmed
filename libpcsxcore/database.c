@@ -88,6 +88,13 @@ static const char * const fractional_Framerate_hack_db[] =
 	"SCUS94425", "SCES02104",
 };
 
+/* games reading back the SPU voice 1/3 decode buffers; from WiiUStation */
+static const char * const spu_decode_le_hack_db[] =
+{
+	/* Um Jammer Lammy */
+	"SCUS94408", "SCES01753", "SCPS45391", "SCPS91226",
+};
+
 static const char * const f1_hack_db[] =
 {
 	/* Formula One Arcade */
@@ -141,6 +148,7 @@ hack_db[] =
 	HACK_ENTRY(dualshock_init_analog, dualshock_init_analog_hack_db),
 	HACK_ENTRY(fractional_Framerate, fractional_Framerate_hack_db),
 	HACK_ENTRY(f1, f1_hack_db),
+	HACK_ENTRY(spu_decode_le, spu_decode_le_hack_db),
 	HACK_ENTRY(alt_flip, alt_flip_db),
 	HACK_ENTRY(drc_no_thread, drc_no_thread_db),
 	HACK_ENTRY(needs_interlace, needs_interlace_db),

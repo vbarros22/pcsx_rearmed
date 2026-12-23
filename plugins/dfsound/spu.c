@@ -579,7 +579,10 @@ static noinline void do_decode_bufs(unsigned short *mem, int which,
  while (count-- > 0)
   {
    cursor &= 0x1ff;
-   dst[cursor] = *src++;
+   // SPU RAM is little-endian, but swap only for games known to read
+   //  these back (Um Jammer Lammy): NFS III loading misbehaved otherwise
+   dst[cursor] = spu_config.iDecodeLE ? HTOLE16((unsigned short)*src) : *src;
+   src++;
    cursor++;
   }
 
