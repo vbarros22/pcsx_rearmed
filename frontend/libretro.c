@@ -2035,7 +2035,7 @@ static void wd_alarm_cb(OSAlarm *al, OSContext *ctx)
    wd_seq++;
 }
 
-static int wd_main(int argc, const char **argv)
+static int wd_main(int argc, char **argv)
 {
    unsigned t = 0, last_runs = 0, stalled = 0;
    (void)argc; (void)argv;
@@ -2051,11 +2051,11 @@ static int wd_main(int argc, const char **argv)
       pc = psxRegs.pc;
       h = (const uint8_t *)psxRegs.ptrs.psxH;
       if (h) {
-         istat = LE32TOH(*(const uint32_t *)(h + 0x1070));
-         imask = LE32TOH(*(const uint32_t *)(h + 0x1074));
+         istat = __builtin_bswap32(*(const uint32_t *)(h + 0x1070));
+         imask = __builtin_bswap32(*(const uint32_t *)(h + 0x1074));
       }
       if ((pc & 0x1fffffff) < 0x800000 && psxRegs.ptrs.psxM)
-         ins = LE32TOH(*(const uint32_t *)((const uint8_t *)psxRegs.ptrs.psxM
+         ins = __builtin_bswap32(*(const uint32_t *)((const uint8_t *)psxRegs.ptrs.psxM
                + (pc & 0x1ffffc)));
       printf("[wd] t=%u runs=%u%s pc=%08x ins=%08x ra=%08x cyc=%u next=%u"
          " int=%08x istat=%04x imask=%04x sr=%08x gpu=%08x"
@@ -2089,7 +2089,7 @@ static void wd_start(void)
    OSCreateAlarm(&wd_alarm);
    OSSetPeriodicAlarm(&wd_alarm, OSGetTime() + OSMillisecondsToTicks(100),
          OSMillisecondsToTicks(100), wd_alarm_cb);
-   if (OSCreateThread(&wd_thread, wd_main, 0, NULL, wd_stack + sizeof(wd_stack),
+   if (OSCreateThread(&wd_thread, (OSThreadEntryPointFn)(void *)wd_main, 0, NULL, wd_stack + sizeof(wd_stack),
          sizeof(wd_stack), 30, OS_THREAD_ATTRIB_AFFINITY_CPU0))
       OSResumeThread(&wd_thread);
    printf("[wd] started, alarm on core %d\n", (int)OSGetCoreId());
