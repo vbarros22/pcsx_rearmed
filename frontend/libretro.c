@@ -426,6 +426,9 @@ struct retro_wiiu_frame_lend
 };
 static struct retro_wiiu_frame_lend vout_lend;
 static int vout_lent;
+/* The last flip copied a buffer the game draws into: send the copy again
+ * each frame until the next flip, the GX2 driver showed black on dupes */
+static int vout_copy_hold;
 
 static int vout_lend_vram(const unsigned char *vram, int vram_ofs,
       int w, int h)
@@ -485,6 +488,7 @@ static void vout_flip(const void *vram_, int vram_ofs, int bgr24,
       last_ofs = vram ? vram_ofs : -1;
       vout_lent = vram && !same && !bgr24 && !enhres
          && vout_lend_vram(vram, vram_ofs, w, h);
+      vout_copy_hold = same;
    }
    if (vout_lent)
       goto out;
@@ -3677,7 +3681,11 @@ void retro_run(void)
           vout_lend.pitch);
    else
 #endif
-   video_cb((vout_fb_dirty || !vout_can_dupe) ? vout_buf_ptr : NULL,
+   video_cb((vout_fb_dirty || !vout_can_dupe
+#ifdef HW_WUP
+            || vout_copy_hold
+#endif
+            ) ? vout_buf_ptr : NULL,
        vout_width, vout_height, vout_pitch_b);
    vout_fb_dirty = 0;
 
