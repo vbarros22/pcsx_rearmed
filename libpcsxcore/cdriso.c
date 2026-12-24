@@ -1479,8 +1479,10 @@ static int cdread_chd(FILE *f, unsigned int base, void *dest, int sector)
 		chd_img->current_buffer = 1;
 	else
 	{
+		WIIU_CRUMB(62);
 		chd_read(chd_img->chd, hunk, chd_img->buffer +
 			chd_img->current_buffer * chd_img->header->hunkbytes);
+		WIIU_CRUMB(63);
 		chd_img->current_hunk[chd_img->current_buffer] = hunk;
 	}
 
@@ -1509,6 +1511,7 @@ static int cdread_chd(FILE *f, unsigned int base, void *dest, int sector)
 	if (dest != NULL)
 		memcpy(dest, chd_get_sector(chd_img->current_buffer, chd_img->sector_in_hunk),
 			CD_FRAMESIZE_RAW);
+	WIIU_CRUMB(64);
 	return CD_FRAMESIZE_RAW;
 }
 
