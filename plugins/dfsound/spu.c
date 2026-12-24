@@ -1000,15 +1000,8 @@ static const void * const worker = NULL;
 // here is the main job handler...
 ////////////////////////////////////////////////////////////////////////
 
-#ifdef HW_WUP
-extern volatile uint32_t wiiu_crumb; /* TEMP */
-#define WIIU_CRUMB(n) (wiiu_crumb = (n))
-#else
-#define WIIU_CRUMB(n)
-#endif
 void do_samples(unsigned int cycles_to, int force_no_thread)
 {
-  WIIU_CRUMB(50);
  unsigned int silentch;
  int cycle_diff;
  int ns_to;

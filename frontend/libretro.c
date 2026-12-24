@@ -2013,7 +2013,6 @@ static void show_enabled_hacks(void)
 #include <coreinit/core.h>
 #include <coreinit/exception.h>
 extern void *code_buffer;
-extern volatile uint32_t wiiu_crumb, wiiu_crumb_ax;
 /* filled by the exception callback on core 1, printed from core 0 */
 static volatile uint32_t wd_exc_type, wd_exc_seen;
 static volatile uint32_t wd_exc_ctx[48], wd_exc_code[16], wd_exc_code_at;
@@ -2089,13 +2088,13 @@ static int wd_main(int argc, char **argv)
                + (pc & 0x1ffffc)));
       printf("[wd] t=%u runs=%u%s pc=%08x ins=%08x ra=%08x cyc=%u next=%u"
          " int=%08x istat=%04x imask=%04x sr=%08x gpu=%08x"
-         " | host seq=%u srr0=%08x lr=%08x ctr=%08x sp=%08x cb=%08x crumb=%u ax=%u\n",
+         " | host seq=%u srr0=%08x lr=%08x ctr=%08x sp=%08x cb=%08x\n",
          t, wd_runs, stalled ? " STALL" : "", pc, ins, psxRegs.GPR.n.ra,
          psxRegs.cycle, psxRegs.next_interupt, psxRegs.interrupt,
          istat & 0xffff, imask & 0xffff, psxRegs.CP0.n.SR,
          GPU_readStatus ? GPU_readStatus() : 0,
          wd_seq, wd_srr0, wd_lr, wd_ctr, wd_r1,
-         (unsigned)(uintptr_t)code_buffer, wiiu_crumb, wiiu_crumb_ax);
+         (unsigned)(uintptr_t)code_buffer);
       if (wd_exc_seen == 1) {
          int j;
          wd_exc_seen = 2;
@@ -3715,7 +3714,6 @@ void retro_run(void)
 {
 #ifdef HW_WUP
    wd_runs++; /* TEMP watchdog */
-   wiiu_crumb = 10;
    if (wd_runs == 1)
       wd_start();
 #endif
@@ -3799,15 +3797,9 @@ void retro_run(void)
           vout_lend.pitch);
    else
 #endif
-#ifdef HW_WUP
-   wiiu_crumb = 11;
-#endif
    video_cb((vout_fb_dirty || !vout_can_dupe) ? vout_buf_ptr : NULL,
        vout_width, vout_height, vout_pitch_b);
    vout_fb_dirty = 0;
-#ifdef HW_WUP
-   wiiu_crumb = 12;
-#endif
 
 #ifdef HAVE_CDROM
    int inserted;
