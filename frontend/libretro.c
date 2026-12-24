@@ -2003,99 +2003,6 @@ static void show_enabled_hacks(void)
    }
 }
 
-#ifdef HW_WUP
-/* TEMP: watchdog for hangs. An alarm on core 1 samples the emulation
- * thread's host pc; a core 0 thread logs it with the PS1 state every 10 s,
- * and every 2 s once retro_run stops advancing. */
-#include <coreinit/thread.h>
-#include <coreinit/alarm.h>
-#include <coreinit/time.h>
-#include <coreinit/core.h>
-extern void *code_buffer;
-static volatile uint32_t wd_runs, wd_seq, wd_srr0, wd_lr, wd_ctr, wd_r1;
-static volatile uint32_t wd_code[16], wd_code_at;
-static OSAlarm wd_alarm;
-static OSThread wd_thread;
-static uint8_t wd_stack[0x8000] __attribute__((aligned(16)));
-
-static void wd_alarm_cb(OSAlarm *al, OSContext *ctx)
-{
-   uint32_t pc = ctx->srr0;
-   uint32_t cb = (uint32_t)(uintptr_t)code_buffer;
-   int j;
-   (void)al;
-   wd_srr0 = pc; wd_lr = ctx->lr; wd_ctr = ctx->ctr; wd_r1 = ctx->gpr[1];
-   if ((pc >= 0x02000000 + 0x20 && pc < 0x10000000) ||
-       (cb && pc >= cb + 0x20 && pc < cb + 0x800000 - 0x20)) {
-      const uint32_t *h = (const uint32_t *)((pc & ~3u) - 0x20);
-      for (j = 0; j < 16; j++)
-         wd_code[j] = h[j];
-      wd_code_at = (uint32_t)(uintptr_t)h;
-   }
-   wd_seq++;
-}
-
-static int wd_main(int argc, const char **argv)
-{
-   unsigned t = 0, last_runs = 0, stalled = 0;
-   (void)argc; (void)argv;
-   for (;;) {
-      uint32_t pc, ins = 0, istat = 0, imask = 0;
-      const uint8_t *h;
-      OSSleepTicks(OSMillisecondsToTicks(2000));
-      t += 2;
-      stalled = wd_runs == last_runs ? stalled + 1 : 0;
-      last_runs = wd_runs;
-      if (!stalled && t % 10)
-         continue;
-      pc = psxRegs.pc;
-      h = (const uint8_t *)psxRegs.ptrs.psxH;
-      if (h) {
-         istat = LE32TOH(*(const uint32_t *)(h + 0x1070));
-         imask = LE32TOH(*(const uint32_t *)(h + 0x1074));
-      }
-      if ((pc & 0x1fffffff) < 0x800000 && psxRegs.ptrs.psxM)
-         ins = LE32TOH(*(const uint32_t *)((const uint8_t *)psxRegs.ptrs.psxM
-               + (pc & 0x1ffffc)));
-      printf("[wd] t=%u runs=%u%s pc=%08x ins=%08x ra=%08x cyc=%u next=%u"
-         " int=%08x istat=%04x imask=%04x sr=%08x gpu=%08x"
-         " | host seq=%u srr0=%08x lr=%08x ctr=%08x sp=%08x cb=%08x\n",
-         t, wd_runs, stalled ? " STALL" : "", pc, ins, psxRegs.GPR.n.ra,
-         psxRegs.cycle, psxRegs.next_interupt, psxRegs.interrupt,
-         istat & 0xffff, imask & 0xffff, psxRegs.CP0.n.SR,
-         GPU_readStatus ? GPU_readStatus() : 0,
-         wd_seq, wd_srr0, wd_lr, wd_ctr, wd_r1,
-         (unsigned)(uintptr_t)code_buffer);
-      if (stalled == 1 || stalled == 5) {
-         int j;
-         printf("[wd] host code at %08x:", wd_code_at);
-         for (j = 0; j < 16; j++)
-            printf(" %08x", wd_code[j]);
-         printf("\n[wd] gpr:");
-         for (j = 0; j < 32; j++)
-            printf(" %08x", psxRegs.GPR.r[j]);
-         printf("\n");
-      }
-   }
-   return 0;
-}
-
-static void wd_start(void)
-{
-   static int started;
-   if (started)
-      return;
-   started = 1;
-   OSCreateAlarm(&wd_alarm);
-   OSSetPeriodicAlarm(&wd_alarm, OSGetTime() + OSMillisecondsToTicks(100),
-         OSMillisecondsToTicks(100), wd_alarm_cb);
-   if (OSCreateThread(&wd_thread, wd_main, 0, NULL, wd_stack + sizeof(wd_stack),
-         sizeof(wd_stack), 30, OS_THREAD_ATTRIB_AFFINITY_CPU0))
-      OSResumeThread(&wd_thread);
-   printf("[wd] started, alarm on core %d\n", (int)OSGetCoreId());
-}
-#endif
-
 bool retro_load_game(const struct retro_game_info *info)
 {
    size_t i;
@@ -3662,11 +3569,6 @@ static void prepare_bios(bool use_hle);
 
 void retro_run(void)
 {
-#ifdef HW_WUP
-   wd_runs++; /* TEMP watchdog */
-   if (wd_runs == 1)
-      wd_start();
-#endif
    //SysReset must be run while core is running,Not in menu (Locks up Retroarch)
    if (reset_pending)
    {
