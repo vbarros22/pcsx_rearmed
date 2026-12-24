@@ -2011,36 +2011,7 @@ static void show_enabled_hacks(void)
 #include <coreinit/alarm.h>
 #include <coreinit/time.h>
 #include <coreinit/core.h>
-#include <coreinit/exception.h>
 extern void *code_buffer;
-/* filled by the exception callback on core 1, printed from core 0 */
-static volatile uint32_t wd_exc_type, wd_exc_seen;
-static volatile uint32_t wd_exc_ctx[48], wd_exc_code[16], wd_exc_code_at;
-
-static void wd_exc_save(uint32_t type, OSContext *ctx)
-{
-   uint32_t pc = ctx->srr0;
-   int j;
-   for (j = 0; j < 32; j++)
-      wd_exc_ctx[j] = ctx->gpr[j];
-   wd_exc_ctx[32] = ctx->srr0; wd_exc_ctx[33] = ctx->srr1;
-   wd_exc_ctx[34] = ctx->lr;   wd_exc_ctx[35] = ctx->ctr;
-   wd_exc_ctx[36] = ctx->dar;  wd_exc_ctx[37] = ctx->dsisr;
-   wd_exc_ctx[38] = ctx->cr;   wd_exc_ctx[39] = ctx->xer;
-   if ((pc >= 0x02000000 + 0x20 && pc < 0x10000000) ||
-       (pc >= 0x80000000u && pc < 0x90000000u)) {
-      const uint32_t *h = (const uint32_t *)((pc & ~3u) - 0x20);
-      for (j = 0; j < 16; j++)
-         wd_exc_code[j] = h[j];
-      wd_exc_code_at = (uint32_t)(uintptr_t)h;
-   }
-   wd_exc_type = type;
-   wd_exc_seen = 1;
-   for (;;) ; /* hold core 1 so core 0 can report it */
-}
-static BOOL wd_exc_dsi(OSContext *c) { wd_exc_save(1, c); return FALSE; }
-static BOOL wd_exc_isi(OSContext *c) { wd_exc_save(2, c); return FALSE; }
-static BOOL wd_exc_prog(OSContext *c) { wd_exc_save(3, c); return FALSE; }
 static volatile uint32_t wd_runs, wd_seq, wd_srr0, wd_lr, wd_ctr, wd_r1;
 static volatile uint32_t wd_code[16], wd_code_at;
 static OSAlarm wd_alarm;
@@ -2095,21 +2066,6 @@ static int wd_main(int argc, char **argv)
          GPU_readStatus ? GPU_readStatus() : 0,
          wd_seq, wd_srr0, wd_lr, wd_ctr, wd_r1,
          (unsigned)(uintptr_t)code_buffer);
-      if (wd_exc_seen == 1) {
-         int j;
-         wd_exc_seen = 2;
-         printf("[wd] EXCEPTION %s srr0=%08x srr1=%08x lr=%08x ctr=%08x dar=%08x dsisr=%08x cr=%08x\n",
-            wd_exc_type == 1 ? "DSI" : wd_exc_type == 2 ? "ISI" : "PROGRAM",
-            wd_exc_ctx[32], wd_exc_ctx[33], wd_exc_ctx[34], wd_exc_ctx[35],
-            wd_exc_ctx[36], wd_exc_ctx[37], wd_exc_ctx[38]);
-         printf("[wd] exc gpr:");
-         for (j = 0; j < 32; j++)
-            printf(" %08x", wd_exc_ctx[j]);
-         printf("\n[wd] exc code at %08x:", wd_exc_code_at);
-         for (j = 0; j < 16; j++)
-            printf(" %08x", wd_exc_code[j]);
-         printf("\n");
-      }
       if (stalled == 1 || stalled == 5) {
          int j;
          printf("[wd] host code at %08x:", wd_code_at);
@@ -2130,12 +2086,6 @@ static void wd_start(void)
    if (started)
       return;
    started = 1;
-   OSSetExceptionCallbackEx(OS_EXCEPTION_MODE_THREAD_ALL_CORES,
-         OS_EXCEPTION_TYPE_DSI, wd_exc_dsi);
-   OSSetExceptionCallbackEx(OS_EXCEPTION_MODE_THREAD_ALL_CORES,
-         OS_EXCEPTION_TYPE_ISI, wd_exc_isi);
-   OSSetExceptionCallbackEx(OS_EXCEPTION_MODE_THREAD_ALL_CORES,
-         OS_EXCEPTION_TYPE_PROGRAM, wd_exc_prog);
    OSCreateAlarm(&wd_alarm);
    OSSetPeriodicAlarm(&wd_alarm, OSGetTime() + OSMillisecondsToTicks(100),
          OSMillisecondsToTicks(100), wd_alarm_cb);
