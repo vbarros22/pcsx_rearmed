@@ -89,8 +89,6 @@ static struct {
 	unsigned int current_hunk[2];
 	unsigned int current_buffer;
 	unsigned int sector_in_hunk;
-	unsigned int cooked;		// bytes per data sector kept without the raw header: 2048, 2336, or 0 for raw 2352
-	unsigned int last_cooked;	// the last read was rebuilt in cdbuffer
 } *chd_img;
 #else
 #define chd_img 0
@@ -1160,12 +1158,6 @@ static int handlechd(const char *isofile) {
 		numtracks++;
 
 		if (numtracks == 1) {
-			// discs made from a plain .iso (2048 byte sectors) have no sync/header:
-			// the reads below rebuild a raw sector from them
-			if (!strcmp(md.type, "MODE1") || !strcmp(md.type, "MODE2_FORM1"))
-				chd_img->cooked = 2048;
-			else if (!strcmp(md.type, "MODE2") || !strcmp(md.type, "MODE2_FORM_MIX"))
-				chd_img->cooked = 2336;
 			if (!strncmp(md.subtype, "RW", 2)) {
 				subChanMixed = TRUE;
 				if (!strcmp(md.subtype, "RW_RAW"))
@@ -1245,6 +1237,22 @@ static int opensbifile(const char *isoname) {
 	return LoadSBI(sbiname, ti[1].length);
 }
 
+/* WiiUStation: a window of sectors read at once.  A game streaming music (XA) asks for a sector, jumps back
+ * and asks again, about 80 times a second; every one of those was a seek + read on the SD card, and the
+ * console froze inside one of them.  Now one bigger read fills a window and the sectors come from memory. */
+#define WIIU_WIN_SECTORS   96
+#define WIIU_WIN_LOOKBACK  16
+static unsigned char *wiiu_win;
+static FILE *wiiu_win_f;
+static long long wiiu_win_start;      /* file offset of the first byte of the window */
+static int wiiu_win_len;              /* bytes in the window (0 = empty) */
+
+void wiiustation_cd_window_reset(void)
+{
+	wiiu_win_len = 0;
+	wiiu_win_f = NULL;
+}
+
 static int cdread_normal(FILE *f, unsigned int base, void *dest, int sector)
 {
 	int ret;
@@ -1252,7 +1260,35 @@ static int cdread_normal(FILE *f, unsigned int base, void *dest, int sector)
 		return -1;
 	if (!dest)
 		dest = cdbuffer;
-	if (fseeko(f, base + sector * CD_FRAMESIZE_RAW, SEEK_SET))
+	long long off = (long long)base + (long long)sector * CD_FRAMESIZE_RAW;
+
+	if (!wiiu_win)
+		wiiu_win = (unsigned char *)malloc(WIIU_WIN_SECTORS * CD_FRAMESIZE_RAW);
+	if (wiiu_win) {
+		if (!(wiiu_win_f == f && wiiu_win_len > 0 && off >= wiiu_win_start &&
+		      off + CD_FRAMESIZE_RAW <= wiiu_win_start + wiiu_win_len)) {
+			long long start = off - (long long)WIIU_WIN_LOOKBACK * CD_FRAMESIZE_RAW;
+			if (start < (long long)base)
+				start = base;
+			wiiu_win_len = 0;
+			if (!fseeko(f, start, SEEK_SET)) {
+				ret = fread(wiiu_win, 1, WIIU_WIN_SECTORS * CD_FRAMESIZE_RAW, f);
+				if (ret > 0) {
+					wiiu_win_f = f;
+					wiiu_win_start = start;
+					wiiu_win_len = ret;
+				}
+			}
+		}
+		if (wiiu_win_f == f && wiiu_win_len > 0 && off >= wiiu_win_start &&
+		    off + CD_FRAMESIZE_RAW <= wiiu_win_start + wiiu_win_len) {
+			memcpy(dest, wiiu_win + (off - wiiu_win_start), CD_FRAMESIZE_RAW);
+			return CD_FRAMESIZE_RAW;
+		}
+	}
+
+	/* not in the window (end of the file, a failed big read): one sector, as before */
+	if (fseeko(f, off, SEEK_SET))
 		goto fail_io;
 	ret = fread(dest, 1, CD_FRAMESIZE_RAW, f);
 	if (ret <= 0)
@@ -1412,17 +1448,9 @@ static unsigned char *chd_get_sector(unsigned int current_buffer, unsigned int s
 		+ sector_in_hunk * (CD_FRAMESIZE_RAW + SUB_FRAMESIZE);
 }
 
-#ifdef HW_WUP
-extern volatile uint32_t wiiu_crumb; /* TEMP */
-#define WIIU_CRUMB(n) (wiiu_crumb = (n))
-#else
-#define WIIU_CRUMB(n)
-#endif
 static int cdread_chd(FILE *f, unsigned int base, void *dest, int sector)
 {
-  WIIU_CRUMB(61);
 	int hunk;
-	int asked = sector;
 
 	sector += base;
 
@@ -1435,39 +1463,14 @@ static int cdread_chd(FILE *f, unsigned int base, void *dest, int sector)
 		chd_img->current_buffer = 1;
 	else
 	{
-		WIIU_CRUMB(62);
 		chd_read(chd_img->chd, hunk, chd_img->buffer +
 			chd_img->current_buffer * chd_img->header->hunkbytes);
-		WIIU_CRUMB(63);
 		chd_img->current_hunk[chd_img->current_buffer] = hunk;
 	}
 
-	chd_img->last_cooked = 0;
-	if (chd_img->cooked && base == 0) {
-		// a data read of a track kept without raw headers: build the raw
-		// sector, with a fake header like cdread_2048() does
-		const unsigned char *src = chd_get_sector(chd_img->current_buffer, chd_img->sector_in_hunk);
-		unsigned char *dst = dest ? dest : cdbuffer;
-
-		memset(dst, 0, 12 * 2);
-		sec2msf(asked + 2 * 75, dst + 12);
-		dst[12 + 0] = itob(dst[12 + 0]);
-		dst[12 + 1] = itob(dst[12 + 1]);
-		dst[12 + 2] = itob(dst[12 + 2]);
-		if (chd_img->cooked == 2336) {
-			dst[12 + 3] = 2;
-			memcpy(dst + 16, src, 2336);
-		} else {
-			dst[12 + 3] = 1;
-			memcpy(dst + 12 * 2, src, 2048);
-		}
-		chd_img->last_cooked = dest == NULL;
-		return CD_FRAMESIZE_RAW;
-	}
 	if (dest != NULL)
 		memcpy(dest, chd_get_sector(chd_img->current_buffer, chd_img->sector_in_hunk),
 			CD_FRAMESIZE_RAW);
-	WIIU_CRUMB(64);
 	return CD_FRAMESIZE_RAW;
 }
 
@@ -1532,8 +1535,6 @@ static void * ISOgetBuffer_compr(void) {
 
 #ifdef HAVE_CHD
 static void * ISOgetBuffer_chd(void) {
-       if (chd_img->last_cooked)
-               return cdbuffer + 12;
        return chd_get_sector(chd_img->current_buffer, chd_img->sector_in_hunk) + 12;
 }
 #endif
@@ -1591,6 +1592,7 @@ int ISOopen(const char *fname)
 	multifile = 0;
 
 	ISOgetBuffer = ISOgetBuffer_normal;
+	wiiustation_cd_window_reset();
 	cdimg_read_func = cdread_normal;
 	cdimg_read_sub_func = NULL;
 
@@ -1815,7 +1817,6 @@ static void DecodeRawSubData(unsigned char *subbuffer) {
 // buf: if NULL, data is kept in internal buffer accessible by ISOgetBuffer()
 int ISOreadTrack(const unsigned char *time, void *buf)
 {
-  WIIU_CRUMB(60);
 	int sector = msf2sec(time);
 	long ret;
 
