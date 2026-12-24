@@ -1456,8 +1456,15 @@ static unsigned char *chd_get_sector(unsigned int current_buffer, unsigned int s
 		+ sector_in_hunk * (CD_FRAMESIZE_RAW + SUB_FRAMESIZE);
 }
 
+#ifdef HW_WUP
+extern volatile uint32_t wiiu_crumb; /* TEMP */
+#define WIIU_CRUMB(n) (wiiu_crumb = (n))
+#else
+#define WIIU_CRUMB(n)
+#endif
 static int cdread_chd(FILE *f, unsigned int base, void *dest, int sector)
 {
+  WIIU_CRUMB(61);
 	int hunk;
 	int asked = sector;
 
@@ -1850,6 +1857,7 @@ static void DecodeRawSubData(unsigned char *subbuffer) {
 // buf: if NULL, data is kept in internal buffer accessible by ISOgetBuffer()
 int ISOreadTrack(const unsigned char *time, void *buf)
 {
+  WIIU_CRUMB(60);
 	int sector = msf2sec(time);
 	long ret;
 

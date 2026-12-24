@@ -28,6 +28,12 @@
 
 struct psx_gpu gpu;
 
+#ifdef HW_WUP
+extern volatile uint32_t wiiu_crumb; /* TEMP */
+#define WIIU_CRUMB(n) (wiiu_crumb = (n))
+#else
+#define WIIU_CRUMB(n)
+#endif
 static noinline int do_cmd_buffer(struct psx_gpu *gpu, uint32_t *data, int count,
     int *cycles_sum, int *cycles_last);
 static noinline void finish_vram_transfer(struct psx_gpu *gpu, int is_read, int is_async);
@@ -827,6 +833,7 @@ breakloop:
 static noinline int do_cmd_buffer(struct psx_gpu *gpu, uint32_t *data, int count,
     int *cycles_sum, int *cycles_last)
 {
+  WIIU_CRUMB(40);
   int cmd, pos;
   uint32_t old_e3 = gpu->ex_regs[3];
   int vram_dirty = 0;
