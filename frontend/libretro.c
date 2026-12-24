@@ -473,8 +473,18 @@ static void vout_flip(const void *vram_, int vram_ofs, int bgr24,
    int sstride = 2048;
 
 #ifdef HW_WUP
-   vout_lent = vram && !bgr24 && !enhres
-      && vout_lend_vram(vram, vram_ofs, w, h);
+   {
+      /* A flip to the area already shown means the game draws into the
+       * shown buffer (NFS III loading screen); the GPU samples a lent
+       * frame later, maybe half redrawn, so copy it then. 480i games
+       * draw the shown buffer all the time and look fine lent. */
+      static int last_ofs = -1;
+      int same = vram && vram_ofs == last_ofs && !dims_changed
+         && h <= 256;
+      last_ofs = vram ? vram_ofs : -1;
+      vout_lent = vram && !same && !bgr24 && !enhres
+         && vout_lend_vram(vram, vram_ofs, w, h);
+   }
    if (vout_lent)
       goto out;
 #endif
