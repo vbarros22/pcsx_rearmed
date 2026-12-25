@@ -442,12 +442,9 @@ static int vout_lend_vram(const unsigned char *vram, int vram_ofs,
    h = min(h, vout_height);
    /* Hi-Res Downscaling shrinks the width in the copy: lending wider than
     * vout_width hung the console on the next core switch, so copy then */
-   if (w > vout_width)
-   {
-      if (pl_rearmed_cbs.scale_hires)
-         return 0;
-      w = vout_width;
-   }
+   if (pl_rearmed_cbs.scale_hires)
+      return 0; /* TEMP: no lend at all with Hi-Res Downscaling */
+   w = min(w, vout_width);
    if (w <= 0 || h <= 0
          || (vram_ofs & 2047) + w * 2 > 2048
          || vram_ofs + (h - 1) * sstride + w * 2 > 0x100000)
