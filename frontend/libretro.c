@@ -440,10 +440,7 @@ static int vout_lend_vram(const unsigned char *vram, int vram_ofs,
       h /= 2;
    }
    h = min(h, vout_height);
-   /* Hi-Res Downscaling: the copy path drops columns to fit vout_width;
-    * lend all of them instead, the GPU scales for free */
-   if (!pl_rearmed_cbs.scale_hires)
-      w = min(w, vout_width);
+   w = min(w, vout_width);
    if (w <= 0 || h <= 0
          || (vram_ofs & 2047) + w * 2 > 2048
          || vram_ofs + (h - 1) * sstride + w * 2 > 0x100000)
@@ -2748,8 +2745,7 @@ static void update_variables(bool in_flight)
          spu_config.iUseInterpolation = 0;
    }
 
-#if defined(USE_ASYNC_SPU) && !defined(HW_WUP)
-   /* Wii U: the SPU thread hangs the console (CTR) */
+#ifdef USE_ASYNC_SPU
    var.value = NULL;
    var.key = "pcsx_rearmed_spu_thread";
    if (environ_cb(RETRO_ENVIRONMENT_GET_VARIABLE, &var) && var.value)
