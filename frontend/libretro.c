@@ -3676,9 +3676,7 @@ void retro_run(void)
    }
 
 #ifdef HW_WUP
-   /* A lent frame goes again every frame instead of as a dupe: the NFS III
-    * loading emblem went black on dupes of a lent frame */
-   if (vout_lent)
+   if (vout_lent && (vout_fb_dirty || !vout_can_dupe))
       video_cb(vout_lend.data, vout_lend.width, vout_lend.height,
           vout_lend.pitch);
    else
