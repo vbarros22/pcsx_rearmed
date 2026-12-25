@@ -541,23 +541,6 @@ static void vout_flip(const void *vram_, int vram_ofs, int bgr24,
    }
 
 out:
-#ifdef HW_WUP
-   { /* TEMP: flip log for the NFS III loading screen */
-      static int nlog, last_lent = -1;
-      unsigned sum = 0, k;
-      int show = !vout_lent || vout_lent != last_lent || dims_changed;
-      last_lent = vout_lent;
-      if (!vout_lent && vram)
-         for (k = 0; k < (unsigned)vout_height; k += 16)
-            sum += ((const unsigned short *)(vout_buf_ptr + k * vout_pitch_b))[vout_width / 2];
-      if (nlog < 600 && show) {
-         nlog++;
-         if (log_cb) log_cb(RETRO_LOG_INFO, "[flip] f=%u vram=%d ofs=%x w=%d h=%d dims=%d lent=%d vw=%d sum=%x blit=%p\n",
-               frame_counter, vram != NULL, vram_ofs, w, h, dims_changed, vout_lent, vout_width, sum,
-               (void *)pl_rearmed_cbs.cspace_blit);
-      }
-   }
-#endif
    vout_fb_dirty = 1;
    pl_rearmed_cbs.flip_cnt++;
 }
