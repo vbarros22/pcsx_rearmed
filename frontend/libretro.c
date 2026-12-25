@@ -473,7 +473,6 @@ static void vout_flip(const void *vram_, int vram_ofs, int bgr24,
    int sstride = 2048;
 
 #ifdef HW_WUP
-   int ofs0 = vram_ofs; /* TEMP */
    {
       /* A flip to the area already shown means the game draws into the
        * shown buffer (NFS III loading screen); the GPU samples a lent
@@ -551,10 +550,10 @@ out:
       if (!vout_lent && vram)
          for (k = 0; k < (unsigned)vout_height; k += 16)
             sum += ((const unsigned short *)(vout_buf_ptr + k * vout_pitch_b))[vout_width / 2];
-      if (nlog < 3000 && show && !bgr24) {
+      if (nlog < 600 && show) {
          nlog++;
          if (log_cb) log_cb(RETRO_LOG_INFO, "[flip] f=%u vram=%d ofs=%x w=%d h=%d dims=%d lent=%d vw=%d sum=%x blit=%p\n",
-               frame_counter, vram != NULL, ofs0, w, h, dims_changed, vout_lent, vout_width, sum,
+               frame_counter, vram != NULL, vram_ofs, w, h, dims_changed, vout_lent, vout_width, sum,
                (void *)pl_rearmed_cbs.cspace_blit);
       }
    }
