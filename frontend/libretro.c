@@ -440,8 +440,6 @@ static int vout_lend_vram(const unsigned char *vram, int vram_ofs,
       h /= 2;
    }
    h = min(h, vout_height);
-   /* Hi-Res Downscaling shrinks the width in the copy: lending wider than
-    * vout_width hung the console on the next core switch, so copy then */
    /* Hi-Res Downscaling: the copy path drops columns to fit vout_width;
     * lend all of them instead, the GPU scales for free */
    if (!pl_rearmed_cbs.scale_hires)
