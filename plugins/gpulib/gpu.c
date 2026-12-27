@@ -1232,7 +1232,12 @@ void GPUrearmedCallbacks(const struct rearmed_cbs *cbs)
   gpu.state.enhancement_enable = cbs->gpu_neon.enhancement_enable;
   gpu.state.enhancement_active = 0;
   gpu.state.downscale_enable = cbs->scale_hires;
-  gpu.state.use_alternative_flip = cbs->alt_flip;
+  // only a changed setting: a blank turned it off for this game, and an
+  // unrelated option change turning it back on made NFS III flicker
+  if (!gpu.state.alt_flip_cfg_set || gpu.state.alt_flip_cfg != !!cbs->alt_flip)
+    gpu.state.use_alternative_flip = cbs->alt_flip;
+  gpu.state.alt_flip_cfg = !!cbs->alt_flip;
+  gpu.state.alt_flip_cfg_set = 1;
   gpu.state.screen_centering_type_default = cbs->screen_centering_type_default;
   if (gpu.state.screen_centering_type != cbs->screen_centering_type
       || gpu.state.screen_centering_x != cbs->screen_centering_x

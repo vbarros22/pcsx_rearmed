@@ -87,6 +87,8 @@ struct psx_gpu {
     uint32_t allow_interlace:2;         // 0 off, 1 on, 2 guess, 3 on_db
     uint32_t blanked:1;
     uint32_t use_alternative_flip:1;
+    uint32_t alt_flip_cfg:1;            // the setting last applied
+    uint32_t alt_flip_cfg_set:1;
     uint32_t enhancement_enable:1;
     uint32_t enhancement_active:1;
     uint32_t enhancement_was_active:1;
