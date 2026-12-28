@@ -477,9 +477,11 @@ static void vout_flip(const void *vram_, int vram_ofs, int bgr24,
       /* The GPU samples a lent frame after retro_run returns, while the
        * next frame is drawn. Only a double-buffered game leaves the shown
        * buffer alone then: a flip to the area shown last means the game
-       * draws into it (Hudson logo, loading screens), so copy that one. */
+       * draws into it (logos, loading screens), so copy that one. Not in
+       * 480i: copying 512x480 every frame cost Bloody Roar 2 its speed. */
       static int last_ofs = -1;
-      int same = vram && vram_ofs == last_ofs && !dims_changed;
+      int same = vram && vram_ofs == last_ofs && !dims_changed
+         && h <= 256;
       last_ofs = vram ? vram_ofs : -1;
       vout_lent = vram && !same && !bgr24 && !enhres
          && vout_lend_vram(vram, vram_ofs, w, h);
